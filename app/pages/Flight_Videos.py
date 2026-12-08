@@ -3,6 +3,7 @@ from pathlib import Path
 from utils.styling import load_css
 from utils.indices import load_predictions_indices
 from utils.nav import render_sidebar_nav
+from utils.auth import require_login
 
 
 # Resolve relative to this file so it works regardless of Streamlit cwd
@@ -22,6 +23,7 @@ def _flight_list(_indices_mtime: float = 0):
 
 def app():
     render_sidebar_nav()
+    require_login()  # internal tool: data filtering/download is login-only
     st.title("Detection flythrough videos")
     st.markdown("Select a flight to play its detection flythrough video (detections overlaid on imagery).")
 

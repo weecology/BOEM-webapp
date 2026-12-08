@@ -6,6 +6,7 @@ import io
 from utils.styling import load_css
 from utils.indices import load_predictions_indices
 from utils.nav import render_sidebar_nav
+from utils.auth import require_login
 
 
 REPORTS_DIR = Path(__file__).resolve().parents[1] / "data" / "reports"
@@ -34,6 +35,7 @@ def _zip_report_folder(folder: Path) -> bytes:
 
 def app():
     render_sidebar_nav()
+    require_login()  # internal tool: data filtering/download is login-only
     st.title("Flight reports")
     st.markdown("Select a flight to view its transect map and download the full report assets (HTML map, PDF, shapefiles, CSV).")
 

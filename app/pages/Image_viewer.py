@@ -7,6 +7,7 @@ from utils.annotations import load_annotations, apply_annotations, ensure_human_
 from utils.indices import load_predictions_indices, EFFECTIVE_PREDICTIONS_PATH
 from utils.taxonomy import species_display, to_scientific
 from utils.nav import render_sidebar_nav
+from utils.auth import require_login
 
 
 @st.cache_data
@@ -43,6 +44,7 @@ def _open_image_rgb(image_path: str):
 
 def app():
     render_sidebar_nav()
+    require_login()  # internal tool: data filtering/download is login-only
     st.title("Predictions Viewer")
 
     # Load predictions (effective if available, else base + annotations)

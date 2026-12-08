@@ -11,6 +11,7 @@ from utils.taxonomy import species_display
 from utils.indices import load_predictions_indices
 from utils.species_colors import build_species_rank, color_discrete_map, CHART_DISTINCT_LIMIT, render_color_legend
 from utils.nav import render_sidebar_nav
+from utils.auth import require_login
 
 @st.cache_data
 def _load_predictions_gdf(path):
@@ -44,6 +45,7 @@ def create_label_count_plots(label_counts_df, use_common_names=True, species_ran
 
 def app():
     render_sidebar_nav()
+    require_login()  # internal tool: data filtering/download is login-only
     use_common = st.session_state.get("use_common_names", True)
     st.title("Species Analysis")
 
