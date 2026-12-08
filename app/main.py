@@ -94,14 +94,28 @@ progress_cards = [
 
 
 def _latest_metrics(path):
+    """Metrics for ONE experiment: the newest Comet run tagged 'production'.
+
+    Falls back to the newest run not tagged 'smoke' when nothing is tagged
+    production (e.g. metrics fetched before tags were recorded). Returns
+    (metrics indexed by metricName, last row, is_production).
+    """
     try:
         m = pd.read_csv(path)
     except Exception:
-        return None, None
+        return None, None, False
     if m.empty:
-        return None, None
+        return None, None, False
     m = m.sort_values("timestamp")
-    return m.groupby("metricName").last(), m.iloc[-1]
+    tags = m["tags"].fillna("").str.split(";") if "tags" in m.columns else pd.Series([[]] * len(m), index=m.index)
+    is_prod = tags.apply(lambda t: "production" in t)
+    is_smoke = tags.apply(lambda t: "smoke" in t)
+    pool = m[is_prod] if is_prod.any() else m[~is_smoke]
+    if pool.empty:
+        return None, None, False
+    exp = pool.iloc[-1]["experiment"]
+    run = pool[pool["experiment"] == exp]
+    return run.groupby("metricName").last(), run.iloc[-1], bool(is_prod.any())
 
 
 def _pct(latest, *names):
@@ -111,8 +125,8 @@ def _pct(latest, *names):
     return None
 
 
-det_latest, det_last = _latest_metrics("app/data/detection_model_metrics.csv")
-cls_latest, cls_last = _latest_metrics("app/data/classification_model_metrics.csv")
+det_latest, det_last, det_is_prod = _latest_metrics("app/data/detection_model_metrics.csv")
+cls_latest, cls_last, cls_is_prod = _latest_metrics("app/data/classification_model_metrics.csv")
 
 detection_rows = [
     ("Recall", "share of true objects detected", _pct(det_latest, "box_recall")),
@@ -134,7 +148,7 @@ if cls_last is not None:
     cls_link = ("Confusion matrix →", f"https://www.comet.com/bw4sz/boem/{_id}?experiment-tab=confusionMatrix")
 
 
-def _perf_panel(title, rows, link):
+def _perf_panel(title, rows, link, last=None, is_prod=False):
     body = "".join(
         f'''<div class="perf-row">
               <div><div class="perf-name">{name}</div><div class="perf-desc">{desc}</div></div>
@@ -146,7 +160,11 @@ def _perf_panel(title, rows, link):
     if not body:
         return ""
     foot = f'<a class="perf-link" href="{link[1]}" target="_blank">{link[0]}</a>' if link else ""
-    return f'<div class="perf-panel"><div class="perf-title">{title}</div>{body}{foot}</div>'
+    src = ""
+    if last is not None:
+        status = "production model" if is_prod else "latest run · no production tag"
+        src = f'<div class="perf-src">{last["experiment"]} · {status}</div>'
+    return f'<div class="perf-panel"><div class="perf-title">{title}</div>{src}{body}{foot}</div>'
 
 
 stat_html = "".join(
@@ -154,7 +172,8 @@ stat_html = "".join(
     f'<div class="stat-value">{value}</div><div class="stat-sub">{sub}</div></div>'
     for label, value, sub in progress_cards
 )
-perf_html = _perf_panel("Detection", detection_rows, det_link) + _perf_panel("Classification", classification_rows, cls_link)
+perf_html = (_perf_panel("Detection", detection_rows, det_link, det_last, det_is_prod)
+             + _perf_panel("Classification", classification_rows, cls_link, cls_last, cls_is_prod))
 
 st.markdown(
     f'''
@@ -182,13 +201,14 @@ st.markdown(
 .perf-bar span {{ display:block; height:100%; background:#2f6f9f; border-radius:3px; }}
 .perf-link {{ display:inline-block; margin-top:0.55rem; font-size:0.85rem; color:#2f6f9f; text-decoration:none; }}
 .perf-link:hover {{ text-decoration:underline; }}
+.perf-src {{ font-size:0.75rem; color:#6b7785; margin:0.1rem 0 0.2rem; font-family:ui-monospace,monospace; }}
 .perf-note {{ font-size:0.8rem; color:#6b7785; margin-top:0.5rem; }}
 </style>
 <div class="boem-section">Progress</div>
 <div class="stat-grid">{stat_html}</div>
 <div class="boem-section">Model performance</div>
 <div class="perf-grid">{perf_html}</div>
-<div class="perf-note">Evaluated on held-out data from the most recent training run.</div>
+<div class="perf-note">Evaluated on held-out data for the model currently in production.</div>
 ''',
     unsafe_allow_html=True,
 )

@@ -149,6 +149,11 @@ def get_all_comet_metrics():
         mdf['timestamp'] = pd.to_datetime(mdf['timestamp'], unit='ms')
         mdf['experiment'] = exp.name
         mdf['experimentKey'] = getattr(exp, 'key', None) or getattr(exp, 'id', None)
+        # Tags let the app pick the promoted model ('production') and skip 'smoke' runs
+        try:
+            mdf['tags'] = ";".join(exp.get_tags())
+        except Exception:
+            mdf['tags'] = ""
         if flight_name:
             mdf['flight_name'] = flight_name
         return mdf
