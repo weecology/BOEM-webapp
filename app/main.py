@@ -138,14 +138,18 @@ classification_rows = [
     ("Macro-average precision", "precision averaged across species", _pct(cls_latest, "Macro-Average Precision", "Macro-Average Accuracy")),
 ]
 
+def _comet_id(last):
+    """Comet experiment key (unique) when present, else the run name."""
+    key = last.get("experimentKey", None)
+    return key if (key is not None and pd.notna(key) and str(key).strip()) else last["experiment"]
+
+
 det_link = None
 if det_last is not None:
-    det_link = ("View experiment in Comet →", f"https://www.comet.com/bw4sz/boem/{det_last['experiment']}")
+    det_link = ("View experiment in Comet →", f"https://www.comet.com/bw4sz/boem/{_comet_id(det_last)}")
 cls_link = None
 if cls_last is not None:
-    _key = cls_last.get("experimentKey", None)
-    _id = _key if (_key is not None and pd.notna(_key) and str(_key).strip()) else cls_last["experiment"]
-    cls_link = ("Confusion matrix →", f"https://www.comet.com/bw4sz/boem/{_id}?experiment-tab=confusionMatrix")
+    cls_link = ("Confusion matrix →", f"https://www.comet.com/bw4sz/boem/{_comet_id(cls_last)}?experiment-tab=confusionMatrix")
 
 
 def _perf_panel(title, rows, link, last=None, is_prod=False):
