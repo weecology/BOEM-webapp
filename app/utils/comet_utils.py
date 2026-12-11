@@ -118,6 +118,10 @@ def get_all_comet_metrics():
         "box_recall", "box_precision", "empty_frame_accuracy",
         "zero_shot_evaluation_box_precision", "zero_shot_evaluation_box_recall",
         "zero_shot_evaluation_empty_frame_accuracy",
+        # Pooled metrics at the production score gate (BOEM scripts/log_production_metrics.py)
+        "production_score_gate", "production_iou_threshold",
+        "validation_gate_box_recall", "validation_gate_box_precision", "validation_gate_empty_frame_accuracy",
+        "zero_shot_gate_box_recall", "zero_shot_gate_box_precision",
     ]
     PIPELINE_METRICS = ["box_recall", "box_precision", "empty_frame_accuracy"]
 

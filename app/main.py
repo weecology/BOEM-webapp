@@ -56,43 +56,6 @@ if _effective is not None:
 else:
     df = _load_predictions_with_annotations().copy()
 
-df = df.loc[df.score > 0.7]
-df = df[df["cropmodel_label"] != "FalsePositive"]
-df = df[df["cropmodel_label"].str.count(" ") == 1]
-
-st.title("Bureau of Ocean Energy Management Biodiversity Survey")
-st.markdown("*Visualize biodiversity from aerial surveys of offshore energy areas—AI-assisted detection and classification of marine wildlife to support environmental assessment.*")
-
-# Toggle: show species as common names (default) or scientific names app-wide
-st.session_state.use_common_names = st.toggle(
-    "Show species as common names",
-    value=st.session_state.use_common_names,
-    help="When on, species are shown in English (e.g. Spotted Sandpiper). When off, scientific names are used (e.g. Actitis macularius). This setting applies across the app.",
-    key="species_name_toggle",
-)
-use_common = st.session_state.use_common_names
-
-with st.expander("About this tool"):
-    st.markdown("Use this tool to explore biodiversity data from airborne surveys. The pipeline using AI vision models to detect and classify marine species in aerial imagery. The outputs of these models inform offshore project development with rapid, cost-effective biological monitoring. The viewer provides interactive maps, species analysis, and image galleries of detections. The tool was developed by the University of Florida in collaboration with the Bureau of Ocean Energy Management, US Fish and Wildlife Service, and USGS")
-
-# Conceptual figure (hero): highlight workflow
-_conceptual_path = app_dir / "www" / "conceptual_figure.png"
-if not _conceptual_path.exists():
-    _conceptual_path = Path("app/www/conceptual_figure.png")
-if _conceptual_path.exists():
-    conceptual_figure = Image.open(_conceptual_path)
-    st.image(conceptual_figure, caption="**Figure 1.** Raw flight image with detections and classifications overlaid (e.g. bottlenose dolphins).", use_container_width=True)
-
-# ----- Progress + model performance (compact stat cards) -----
-df_labeled = ensure_human_labeled(df, "set")
-progress_cards = [
-    ("Observations", f"{len(df):,}", "detections with confidence > 0.7"),
-    ("Human-reviewed", f"{int(df_labeled['human_labeled'].sum()):,}", f"{df_labeled['human_labeled'].mean() * 100:.0f}% of observations"),
-    ("Species", f"{df['cropmodel_label'].nunique()}", "distinct taxa observed"),
-    ("Aerial surveys", f"{df['flight_name'].nunique()}", "flights processed"),
-]
-
-
 def _latest_metrics(path):
     """Metrics for ONE experiment: the newest Comet run tagged 'production'.
 
@@ -128,10 +91,58 @@ def _pct(latest, *names):
 det_latest, det_last, det_is_prod = _latest_metrics("app/data/detection_model_metrics.csv")
 cls_latest, cls_last, cls_is_prod = _latest_metrics("app/data/classification_model_metrics.csv")
 
+
+# One score gate for the whole landing page: the production detector's predict.min_score, logged
+# to its Comet run by BOEM scripts/log_production_metrics.py. Observations and detection metrics
+# both use it, so the numbers describe what the pipeline actually keeps.
+if det_latest is None or "production_score_gate" not in det_latest.index:
+    st.error("The production detection run has no production_score_gate metric. Run BOEM "
+             "scripts/log_production_metrics.py for it, then prepare.py.")
+    st.stop()
+gate = det_latest.loc["production_score_gate", "metricValue"]
+iou = det_latest.loc["production_iou_threshold", "metricValue"]
+df = df.loc[df.score >= gate]
+df = df[df["cropmodel_label"] != "FalsePositive"]
+df = df[df["cropmodel_label"].str.count(" ") == 1]
+
+st.title("Bureau of Ocean Energy Management Biodiversity Survey")
+st.markdown("*Visualize biodiversity from aerial surveys of offshore energy areas—AI-assisted detection and classification of marine wildlife to support environmental assessment.*")
+
+# Toggle: show species as common names (default) or scientific names app-wide
+st.session_state.use_common_names = st.toggle(
+    "Show species as common names",
+    value=st.session_state.use_common_names,
+    help="When on, species are shown in English (e.g. Spotted Sandpiper). When off, scientific names are used (e.g. Actitis macularius). This setting applies across the app.",
+    key="species_name_toggle",
+)
+use_common = st.session_state.use_common_names
+
+with st.expander("About this tool"):
+    st.markdown("Use this tool to explore biodiversity data from airborne surveys. The pipeline using AI vision models to detect and classify marine species in aerial imagery. The outputs of these models inform offshore project development with rapid, cost-effective biological monitoring. The viewer provides interactive maps, species analysis, and image galleries of detections. The tool was developed by the University of Florida in collaboration with the Bureau of Ocean Energy Management, US Fish and Wildlife Service, and USGS")
+
+# Conceptual figure (hero): highlight workflow
+_conceptual_path = app_dir / "www" / "conceptual_figure.png"
+if not _conceptual_path.exists():
+    _conceptual_path = Path("app/www/conceptual_figure.png")
+if _conceptual_path.exists():
+    conceptual_figure = Image.open(_conceptual_path)
+    st.image(conceptual_figure, caption="**Figure 1.** Raw flight image with detections and classifications overlaid (e.g. bottlenose dolphins).", use_container_width=True)
+
+# ----- Progress + model performance (compact stat cards) -----
+df_labeled = ensure_human_labeled(df, "set")
+progress_cards = [
+    ("Observations", f"{len(df):,}", f"detections with confidence ≥ {gate:.2f}"),
+    ("Human-reviewed", f"{int(df_labeled['human_labeled'].sum()):,}", f"{df_labeled['human_labeled'].mean() * 100:.0f}% of observations"),
+    ("Species", f"{df['cropmodel_label'].nunique()}", "distinct taxa observed"),
+    ("Aerial surveys", f"{df['flight_name'].nunique()}", "flights processed"),
+]
+
+
 detection_rows = [
-    ("Recall", "share of true objects detected", _pct(det_latest, "box_recall")),
-    ("Precision", "share of detections that are correct", _pct(det_latest, "box_precision")),
-    ("Empty-frame accuracy", "images correctly identified as empty", _pct(det_latest, "empty_frame_accuracy", "empty-frame-precision")),
+    ("Recall", "share of true objects detected", _pct(det_latest, "validation_gate_box_recall")),
+    ("Precision", "share of detections that are correct", _pct(det_latest, "validation_gate_box_precision")),
+    ("Empty-frame accuracy", "images with no animals and no detections", _pct(det_latest, "validation_gate_empty_frame_accuracy")),
+    ("Recall on new flights", "share detected on flights never used in training", _pct(det_latest, "zero_shot_gate_box_recall")),
 ]
 classification_rows = [
     ("Micro-average accuracy", "share of all crops labeled correctly", _pct(cls_latest, "Micro-Average Accuracy", "Accuracy")),
@@ -212,7 +223,7 @@ st.markdown(
 <div class="stat-grid">{stat_html}</div>
 <div class="boem-section">Model performance</div>
 <div class="perf-grid">{perf_html}</div>
-<div class="perf-note">Evaluated on held-out data for the model currently in production.</div>
+<div class="perf-note">Evaluated on held-out data for the model currently in production. Detection counts every box with confidence ≥ {gate:.2f}, matched to human boxes at overlap (IoU) ≥ {iou:.1f}, pooled over all boxes.</div>
 ''',
     unsafe_allow_html=True,
 )
