@@ -144,7 +144,7 @@ if default_file.exists():
     selected_labels = st.multiselect(
         "Species",
         options=unique_labels,
-        default=["Tursiops truncatus","Delphinidae"],
+        default=[l for l in ["Tursiops truncatus", "Delphinidae"] if l in unique_labels],
         format_func=lambda x: species_display(x, use_common),
         help="Select species to display"
     )
