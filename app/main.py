@@ -9,9 +9,10 @@ from utils.annotations import load_annotations, apply_annotations, ensure_human_
 from utils.indices import EFFECTIVE_PREDICTIONS_PATH
 from utils.styling import inject_landing_css
 from utils.nav import render_sidebar_nav
+from utils.site import PAGE_TITLE, SITE_TITLE, SITE_TAGLINE, SITE_ABOUT, SCORE_GATE, comet_url
 
 st.set_page_config(
-    page_title="Bureau of Ocean Energy Management - Gulf of America Biodiversity Survey",
+    page_title=PAGE_TITLE,
     page_icon="🦅",
     layout="wide"
 )
@@ -95,18 +96,25 @@ cls_latest, cls_last, cls_is_prod = _latest_metrics("app/data/classification_mod
 # One score gate for the whole landing page: the production detector's predict.min_score, logged
 # to its Comet run by BOEM scripts/log_production_metrics.py. Observations and detection metrics
 # both use it, so the numbers describe what the pipeline actually keeps.
-if det_latest is None or "production_score_gate" not in det_latest.index:
+# A survey whose models were trained elsewhere has no production run of its own until its test set is
+# labelled: it uses the configured SCORE_GATE and shows no performance numbers (another survey's numbers
+# would read as this one's).
+if det_latest is not None and "production_score_gate" in det_latest.index:
+    gate = det_latest.loc["production_score_gate", "metricValue"]
+    iou = det_latest.loc["production_iou_threshold", "metricValue"]
+elif SCORE_GATE is not None:
+    gate, iou = SCORE_GATE, None
+    det_latest = det_last = cls_latest = cls_last = None
+else:
     st.error("The production detection run has no production_score_gate metric. Run BOEM "
              "scripts/log_production_metrics.py for it, then prepare.py.")
     st.stop()
-gate = det_latest.loc["production_score_gate", "metricValue"]
-iou = det_latest.loc["production_iou_threshold", "metricValue"]
 df = df.loc[df.score >= gate]
 df = df[df["cropmodel_label"] != "FalsePositive"]
 df = df[df["cropmodel_label"].str.count(" ") == 1]
 
-st.title("Bureau of Ocean Energy Management Biodiversity Survey")
-st.markdown("*Visualize biodiversity from aerial surveys of offshore energy areas—AI-assisted detection and classification of marine wildlife to support environmental assessment.*")
+st.title(SITE_TITLE)
+st.markdown(f"*{SITE_TAGLINE}*")
 
 # Toggle: show species as common names (default) or scientific names app-wide
 st.session_state.use_common_names = st.toggle(
@@ -118,7 +126,7 @@ st.session_state.use_common_names = st.toggle(
 use_common = st.session_state.use_common_names
 
 with st.expander("About this tool"):
-    st.markdown("Use this tool to explore biodiversity data from airborne surveys. The pipeline using AI vision models to detect and classify marine species in aerial imagery. The outputs of these models inform offshore project development with rapid, cost-effective biological monitoring. The viewer provides interactive maps, species analysis, and image galleries of detections. The tool was developed by the University of Florida in collaboration with the Bureau of Ocean Energy Management, US Fish and Wildlife Service, and USGS")
+    st.markdown(SITE_ABOUT)
 
 # Conceptual figure (hero): highlight workflow
 _conceptual_path = app_dir / "www" / "conceptual_figure.png"
@@ -157,10 +165,10 @@ def _comet_id(last):
 
 det_link = None
 if det_last is not None:
-    det_link = ("View experiment in Comet →", f"https://www.comet.com/bw4sz/boem/{_comet_id(det_last)}")
+    det_link = ("View experiment in Comet →", comet_url(_comet_id(det_last)))
 cls_link = None
 if cls_last is not None:
-    cls_link = ("Confusion matrix →", f"https://www.comet.com/bw4sz/boem/{_comet_id(cls_last)}?experiment-tab=confusionMatrix")
+    cls_link = ("Confusion matrix →", comet_url(_comet_id(cls_last)) + "?experiment-tab=confusionMatrix")
 
 
 def _perf_panel(title, rows, link, last=None, is_prod=False):
@@ -181,6 +189,13 @@ def _perf_panel(title, rows, link, last=None, is_prod=False):
         src = f'<div class="perf-src">{last["experiment"]} · {status}</div>'
     return f'<div class="perf-panel"><div class="perf-title">{title}</div>{src}{body}{foot}</div>'
 
+
+if iou is None:
+    perf_note = ("Not yet measured on this survey: the models were trained on other imagery, and this "
+                 "survey's held-out test set is still being labelled.")
+else:
+    perf_note = ("Evaluated on held-out data for the model currently in production. Detection counts every box "
+                 f"with confidence ≥ {gate:.2f}, matched to human boxes at overlap (IoU) ≥ {iou:.1f}, pooled over all boxes.")
 
 stat_html = "".join(
     f'<div class="stat-card"><div class="stat-label">{label}</div>'
@@ -223,7 +238,7 @@ st.markdown(
 <div class="stat-grid">{stat_html}</div>
 <div class="boem-section">Model performance</div>
 <div class="perf-grid">{perf_html}</div>
-<div class="perf-note">Evaluated on held-out data for the model currently in production. Detection counts every box with confidence ≥ {gate:.2f}, matched to human boxes at overlap (IoU) ≥ {iou:.1f}, pooled over all boxes.</div>
+<div class="perf-note">{perf_note}</div>
 ''',
     unsafe_allow_html=True,
 )

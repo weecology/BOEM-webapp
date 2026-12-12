@@ -16,6 +16,7 @@ from utils.annotations import load_annotations, apply_annotations, apply_annotat
 from utils.auth import require_login
 from utils.indices import load_predictions_indices, EFFECTIVE_PREDICTIONS_PATH
 from utils.nav import render_sidebar_nav
+from utils.site import SITE_SHORT_NAME
 from utils.styling import inject_landing_css
 from utils.taxonomy import species_display, to_scientific
 from utils.species_colors import (
@@ -24,7 +25,7 @@ from utils.species_colors import (
 )
 
 st.set_page_config(
-    page_title="Observations Map - BOEM Biodiversity Survey",
+    page_title=f"Observations Map - {SITE_SHORT_NAME}",
     page_icon="🗺️",
     layout="wide",
 )

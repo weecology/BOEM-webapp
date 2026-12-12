@@ -10,8 +10,10 @@ import zipfile
 # Load environment variables
 load_dotenv()
 
-# Gulf of Mexico flights to include (matches prepare.py / gulf_flights.txt)
-GULF_FLIGHTS_PATH = Path(__file__).resolve().parent.parent / "data" / "gulf_flights.txt"
+from .site import COMET_PROJECT, FLIGHT_ALLOWLIST
+
+# Flights to include (default app/data/gulf_flights.txt; None = no filter, see utils/site.py)
+GULF_FLIGHTS_PATH = FLIGHT_ALLOWLIST
 
 
 def _flight_basename(flight_name: str) -> str:
@@ -25,6 +27,8 @@ def _flight_basename(flight_name: str) -> str:
 def _load_gulf_flights(path: Path = None) -> set:
     """Load flight basenames from gulf_flights.txt (one per line; # and blank ignored). Empty set = no filter."""
     path = path or GULF_FLIGHTS_PATH
+    if path is None:
+        return set()
     if not path.exists():
         return set()
     basenames = set()
@@ -51,7 +55,7 @@ def get_all_comet_metrics():
     gulf_basenames = _load_gulf_flights()
 
     print("Fetching experiment list from Comet API...")
-    experiments = list(api.get(f"{workspace}/boem"))
+    experiments = list(api.get(f"{workspace}/{COMET_PROJECT}"))
     print(f"Found {len(experiments)} total experiments.")
 
     # First pass: classify each experiment and keep latest pipeline per flight only
@@ -358,7 +362,7 @@ def download_images(experiment_name, save_dir='app/data/images'):
     workspace = os.getenv('COMET_WORKSPACE')
 
     # Get the experiment object
-    experiment = api.get(f"{workspace}/boem", experiment=experiment_name)
+    experiment = api.get(f"{workspace}/{COMET_PROJECT}", experiment=experiment_name)
 
     # Find crops.zip asset
     assets = experiment.get_asset_list()
@@ -395,7 +399,7 @@ def download_flythrough_videos(flight_to_experiment, save_dir="app/data/videos")
         asset_name = f"{flight_name}_flythrough.mp4"
         out_path = save_dir / asset_name
         try:
-            experiment = api.get(f"{workspace}/boem", experiment=experiment_name)
+            experiment = api.get(f"{workspace}/{COMET_PROJECT}", experiment=experiment_name)
             assets = experiment.get_asset_list()
             asset = next((a for a in assets if a.get("fileName") == asset_name), None)
             if asset is None:
@@ -424,7 +428,7 @@ def download_flight_reports(flight_to_experiment, save_dir="app/data/reports"):
     for flight_name, experiment_name in flight_to_experiment.items():
         out_dir = save_dir / flight_name
         try:
-            experiment = api.get(f"{workspace}/boem", experiment=experiment_name)
+            experiment = api.get(f"{workspace}/{COMET_PROJECT}", experiment=experiment_name)
             assets = experiment.get_asset_list()
             # Find report folder: asset with transect_map.html (path may be "folder/transect_map.html" or "others/folder/transect_map.html")
             report_prefix = None
